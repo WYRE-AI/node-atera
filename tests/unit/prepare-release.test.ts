@@ -48,7 +48,7 @@ describe('insertReleaseNotes', () => {
     expect(result.match(/# Changelog/g)).toHaveLength(1);
   });
 
-  it('keeps "## [Unreleased]" above the inserted notes, not below it (the regression this PR fixes)', () => {
+  it('consumes "## [Unreleased]" before inserting the next release', () => {
     const existing =
       '# Changelog\n\n' +
       'All notable changes to this project will be documented in this file.\n\n' +
@@ -62,12 +62,9 @@ describe('insertReleaseNotes', () => {
     const notesIdx = result.indexOf(notes);
     const oldEntryIdx = result.indexOf('## [1.0.0]');
 
-    expect(unreleasedIdx).toBeGreaterThan(-1);
-    // Unreleased must stay ABOVE the newly inserted notes (this is the exact
-    // bug an unqualified /^## \[/ regex would reintroduce: matching
-    // "## [Unreleased]" itself as "the first real entry" and inserting the
-    // new notes between the preamble and Unreleased instead of below it).
-    expect(unreleasedIdx).toBeLessThan(notesIdx);
+    expect(unreleasedIdx).toBe(-1);
+    // Consumed entries must not remain above the newly shipped release.
+    // The new release must be inserted before older release entries.
     expect(notesIdx).toBeLessThan(oldEntryIdx);
   });
 
@@ -82,5 +79,17 @@ describe('insertReleaseNotes', () => {
 
     expect(result.indexOf('# Changelog')).toBeLessThan(result.indexOf(notes));
     expect(result.indexOf(notes)).toBeLessThan(result.indexOf('# 1.0.0 (2026-01-01)'));
+  });
+
+  it('recognizes an unlinked version heading such as "## 1.2.3" as a real entry', () => {
+    const existing = '# Changelog\n\npreamble\n\n## 1.2.3\n\n* release';
+    const notes = '## 1.3.0\n\n* next release';
+    const result = insertReleaseNotes(notes, existing);
+
+    expect(result).toBe(
+      '# Changelog\n\npreamble\n\n' +
+        `${notes}\n\n` +
+        '## 1.2.3\n\n* release\n'
+    );
   });
 });

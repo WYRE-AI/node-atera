@@ -22,32 +22,21 @@
 // @semantic-release/changelog's changelogTitle-aware insert logic never
 // runs in this flow -- changelogTitle config has zero effect here. This
 // function is what actually has to recognize an existing title/preamble/
-// Unreleased scaffold and keep new notes below it instead of prepending at
-// column zero every release.
+// Unreleased scaffold, consume the Unreleased marker, and keep new notes
+// below the remaining header instead of prepending at column zero.
 import semanticRelease from "semantic-release";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { execSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 
 export function insertReleaseNotes(notes, existing) {
   if (!existing) {
     return `${notes}\n`;
   }
-  // A real release heading always looks like "## [X.Y.Z](...)" (every
-  // release after the first) or "# X.Y.Z (date)" (the bare first release,
-  // no link). Anything before the first such heading is header scaffold
-  // (title, preamble, an optional "## [Unreleased]" marker) that must stay
-  // above new notes rather than being pushed below them.
-  //
-  // Must require a DIGIT right after "## [" -- a bare "/^## \[/" also
-  // matches "## [Unreleased]" itself, which sits inside the scaffold, not
-  // after it. Matching on it would treat the Unreleased line as "the first
-  // real entry" and insert new notes BETWEEN the preamble and the
-  // Unreleased marker, pushing Unreleased below the new entry instead of
-  // leaving it above (caught by a real test against this exact file, not
-  // by re-reading the regex: case2's "Unreleased precedes new entry"
-  // assertion failed with the unqualified version first written).
-  const headingRe = /^(## \[\d|# \d+\.\d+\.\d+ )/m;
+  // A real release heading can be linked ("## [X.Y.Z](...)") or bare/unlinked
+  // ("## X.Y.Z" / "# X.Y.Z (date)"). Anything before the first heading is
+  // release scaffold, including an optional Unreleased section.
+  const headingRe = /^#{1,2} (?:\[\d+\.\d+\.\d+\](?:\([^)]*\))?|\d+\.\d+\.\d+)(?:\s|$)/m;
   const match = headingRe.exec(existing);
   if (!match) {
     // No release heading anywhere -- header-only scaffold with no releases
@@ -60,9 +49,14 @@ export function insertReleaseNotes(notes, existing) {
     // unchanged for any repo that doesn't have this header pattern.
     return `${notes}\n\n${existing}`.trimEnd() + "\n";
   }
-  const header = existing.slice(0, match.index).trimEnd();
+  const scaffold = existing.slice(0, match.index).trimEnd();
   const rest = existing.slice(match.index);
-  return `${header}\n\n${notes}\n\n${rest}`.trimEnd() + "\n";
+  const unreleasedMatch = /^## \[Unreleased\]$/m.exec(scaffold);
+  const header = unreleasedMatch
+    ? scaffold.slice(0, unreleasedMatch.index).trimEnd()
+    : scaffold;
+
+  return `${header ? `${header}\n\n` : ""}${notes}\n\n${rest}`.trimEnd() + "\n";
 }
 
 async function main() {
@@ -99,13 +93,8 @@ async function main() {
   }
 }
 
-// Compare as filesystem paths, not as import.meta.url vs. a naively
-// file://-prefixed argv[1] -- import.meta.url is URL-encoded (a space
-// becomes %20, a # becomes %23), so a checkout path containing either
-// would make the naive string comparison fail silently and never invoke
-// main() at all. fileURLToPath decodes it back to a real path first.
-// (CodeRabbit catch, fleet-wide changelogTitle sweep -- caught on CI's own
-// checkout path shape being safe today, not on this ever having failed.)
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// Compare import.meta.url to the encoded filesystem URL for argv[1] via
+// pathToFileURL, so paths containing spaces or "#" are handled correctly.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await main();
 }
