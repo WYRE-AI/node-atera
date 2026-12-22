@@ -22,7 +22,7 @@
 // @semantic-release/changelog's changelogTitle-aware insert logic never
 // runs in this flow -- changelogTitle config has zero effect here. This
 // function is what actually has to recognize an existing title/preamble/
-// Unreleased scaffold, consume the Unreleased marker, and keep new notes
+// Unreleased scaffold, remove the Unreleased marker (keeping any manual notes under it), and keep new notes
 // below the remaining header instead of prepending at column zero.
 import semanticRelease from "semantic-release";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
@@ -55,8 +55,17 @@ export function insertReleaseNotes(notes, existing) {
   const header = unreleasedMatch
     ? scaffold.slice(0, unreleasedMatch.index).trimEnd()
     : scaffold;
+  // Drop only the "## [Unreleased]" marker. Manual notes written under it are
+  // not necessarily part of the generated notes, so keep them below the new
+  // release entry instead of deleting them.
+  const unreleasedBody = unreleasedMatch
+    ? scaffold.slice(unreleasedMatch.index + unreleasedMatch[0].length).trim()
+    : "";
 
-  return `${header ? `${header}\n\n` : ""}${notes}\n\n${rest}`.trimEnd() + "\n";
+  return (
+    `${header ? `${header}\n\n` : ""}${notes.trimEnd()}\n\n` +
+    `${unreleasedBody ? `${unreleasedBody}\n\n` : ""}${rest}`
+  ).trimEnd() + "\n";
 }
 
 async function main() {

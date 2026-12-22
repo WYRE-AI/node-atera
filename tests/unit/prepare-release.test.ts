@@ -93,3 +93,27 @@ describe('insertReleaseNotes', () => {
     );
   });
 });
+
+describe('insertReleaseNotes with a populated Unreleased section', () => {
+  it('removes only the Unreleased marker and keeps manual notes under the new release', () => {
+    const existing =
+      '# Changelog\n\n' +
+      'All notable changes to this project will be documented in this file.\n\n' +
+      '## [Unreleased]\n\n' +
+      '### Added\n\n' +
+      '- Manual note that is not generated from commits\n\n' +
+      '## [1.0.0](link) (2026-08-25)\n\n' +
+      '* first release\n';
+    const notes = '## [1.1.0](link) (2026-10-16)\n\n* a new fix';
+    const result = insertReleaseNotes(notes, existing);
+
+    expect(result).not.toContain('## [Unreleased]');
+    expect(result).toContain('- Manual note that is not generated from commits');
+    expect(result.indexOf('# Changelog')).toBeLessThan(result.indexOf(notes));
+    expect(result.indexOf(notes)).toBeLessThan(result.indexOf('- Manual note that is not generated from commits'));
+    expect(result.indexOf('- Manual note that is not generated from commits')).toBeLessThan(
+      result.indexOf('## [1.0.0]')
+    );
+    expect(result.match(/# Changelog/g)).toHaveLength(1);
+  });
+});
