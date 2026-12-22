@@ -59,7 +59,12 @@ export function insertReleaseNotes(notes, existing) {
   // not necessarily part of the generated notes, so keep them below the new
   // release entry instead of deleting them.
   const unreleasedBody = unreleasedMatch
-    ? scaffold.slice(unreleasedMatch.index + unreleasedMatch[0].length).trim()
+    ? scaffold
+        .slice(unreleasedMatch.index + unreleasedMatch[0].length)
+        // Drop surrounding blank lines only; keep indentation so an indented
+        // code block at the start of the manual notes stays intact.
+        .replace(/^\s*\n/, "")
+        .replace(/\s+$/, "")
     : "";
 
   return (
